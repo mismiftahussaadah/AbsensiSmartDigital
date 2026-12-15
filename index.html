@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Absen Smart v2.0 — Mode Supabase</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script>
+    (function(){
+      try {
+        if (localStorage.getItem('absensi_theme') === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      } catch(e){}
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="assets/qrcode-offline.js"></script>
+  <script src="config.js"></script>
+</head>
+<body>
+
+  <!-- ==================== FLOATING TOAST CONTAINER ==================== -->
+  <div id="toastContainer" class="toast-container no-print" aria-live="polite"></div>
+
+  <!-- ==================== SCREEN 0: SETUP KONEKSI SUPABASE ==================== -->
+  <div id="screen-setup" class="login-page hidden">
+    <div class="login-shell" style="max-width:540px; grid-template-columns:1fr;">
+      <div class="login-form-panel">
+        <div style="text-align:center; margin-bottom:20px;">
+          <div class="brand-logo" style="margin:0 auto 12px; width:48px; height:48px; border-radius:14px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </div>
+          <h2 style="font-size:22px; font-weight:800;">Hubungkan Absen Smart v2.0</h2>
+          <p style="font-size:13.5px; color:var(--text-muted); margin-top:4px;">
+            Isi <code>config.js</code> untuk deploy permanen di GitHub Pages, atau simpan sementara di browser ini untuk langsung mencoba.
+          </p>
+        </div>
+
+        <form id="formSetupSupa">
+          <div class="form-group">
+            <label for="setupUrl">Supabase Project URL</label>
+            <input type="url" id="setupUrl" class="form-control" placeholder="https://xxxxxxxxxxxx.supabase.co" required>
+          </div>
+          <div class="form-group">
+            <label for="setupKey">Supabase Anon Public Key</label>
+            <input type="text" id="setupKey" class="form-control" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." required>
+          </div>
+          <button type="submit" class="btn btn-supa btn-block" style="padding:12px;">Simpan &amp; Hubungkan</button>
+        </form>
+
+        <div class="alert alert-info" style="font-size:12.5px; margin-top:16px;">
+          <div>Pastikan Anda sudah menjalankan <strong>supabase_setup_v2.sql</strong> (proyek baru) atau <strong>supabase_upgrade_v2.sql</strong> (upgrade dari v1.x) di menu <em>SQL Editor</em> Supabase.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 1: MODERN SPLIT-SCREEN LOGIN ==================== -->
+  <div id="screen-login" class="login-page hidden">
+    <div class="login-shell">
+      <div class="login-hero">
+        <div>
+          <div class="hero-eyebrow"><span class="dot-live"></span> Absen Smart v2.0 • Supabase Cloud</div>
+          <h1 id="loginSchoolName" style="font-size:26px; font-weight:800; line-height:1.25; margin-top:10px;">Absen Smart Sekolah</h1>
+          <p style="font-size:14px; color:rgba(255,255,255,0.82); margin-top:8px;">
+            Sistem presensi digital modern dengan multi-jadwal berbeda per hari, kartu pelajar landscape berfoto, laporan resmi terpisah, serta notifikasi WA Fonnte real-time.
+          </p>
+          <ul class="login-feature-list">
+            <li><span class="login-feature-dot">✓</span><span>Jadwal kustom berbeda tiap hari (Senin–Minggu) per kelas &amp; guru</span></li>
+            <li><span class="login-feature-dot">✓</span><span>Scan QR/Barcode siswa + kirim WA Fonnte real-time ke orang tua</span></li>
+            <li><span class="login-feature-dot">✓</span><span>Absen GPS &amp; selfie guru + cetak laporan guru &amp; siswa terpisah</span></li>
+            <li><span class="login-feature-dot">✓</span><span>Kartu pelajar landscape modern (CR80) lengkap dengan foto siswa</span></li>
+          </ul>
+        </div>
+        <div id="loginHeroMeta" style="font-size:12px; color:rgba(255,255,255,0.72); border-top:1px solid rgba(255,255,255,0.16); padding-top:14px;">
+          Menghubungkan ke server Supabase...
+        </div>
+      </div>
+
+      <div class="login-form-panel">
+        <div style="margin-bottom:22px;">
+          <h2 style="font-size:22px; font-weight:800;">Masuk ke Dashboard</h2>
+          <p style="font-size:13.5px; color:var(--text-muted); margin-top:4px;">Gunakan akun Admin, Petugas Piket, atau NIP Guru.</p>
+        </div>
+
+        <div id="loginAlert" class="alert alert-error hidden"></div>
+
+        <form id="formLogin">
+          <div class="form-group">
+            <label for="loginUsername">Username / NIP</label>
+            <div class="input-icon-wrap">
+              <span class="input-leading">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </span>
+              <input type="text" id="loginUsername" class="form-control" placeholder="Masukkan username atau NIP" required autofocus>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="loginPassword">Password</label>
+            <div class="input-icon-wrap">
+              <span class="input-leading">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <input type="password" id="loginPassword" class="form-control" style="padding-right:42px;" placeholder="Masukkan password" required>
+              <button type="button" class="toggle-pass" id="btnTogglePass" aria-label="Tampilkan password">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btnLoginSubmit" class="btn btn-supa btn-block" style="padding:12px; font-size:15px; margin-top:6px;">
+            Masuk ke Dashboard
+          </button>
+        </form>
+
+        <div style="margin-top:18px; display:flex; flex-direction:column; gap:10px;">
+          <details style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:12.5px; color:var(--text-muted);">
+            <summary style="cursor:pointer; font-weight:600; color:var(--text-main);">Info Akun Bawaan (Ubah setelah login)</summary>
+            <div style="margin-top:8px; line-height:1.7;">
+              Admin: <code>admin</code> / <code>admin123</code><br>
+              Piket Gerbang: <code>piket</code> / <code>piket123</code><br>
+              Guru Contoh: <code>198501012010011001</code> / <code>guru123</code>
+            </div>
+          </details>
+          <div style="text-align:right;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="bukaModalSetup()">⚙️ Pengaturan Koneksi Supabase</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SCREEN 2: MODERN APP SHELL ==================== -->
+  <div id="appShell" class="app-shell hidden">
+    <div id="sidebarBackdrop" class="sidebar-backdrop no-print" onclick="toggleSidebar(false)"></div>
+
+    <!-- SIDEBAR MODERN -->
+    <aside id="appSidebar" class="sidebar no-print">
+      <div class="sidebar-brand" style="cursor:pointer;" onclick="navigate('dashboard')">
+        <div id="sideLogoWrap" class="brand-logo" style="background:linear-gradient(135deg, #10b981, #0ea5e9); overflow:hidden;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div id="sideSchoolName" class="brand-title">Absen Smart</div>
+          <div class="brand-sub" style="color:#34d399;"><span class="dot-live"></span> v2.0 • Supabase</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav"></nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div id="sideAvatar" class="avatar">U</div>
+          <div class="user-info">
+            <div id="sideUserName" class="user-name">Pengguna</div>
+            <div id="sideUserRole" class="user-role">ROLE</div>
+          </div>
+        </div>
+        <button type="button" class="btn-sidebar-logout" style="border:none; cursor:pointer;" onclick="logoutApp()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Keluar</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="main-wrap">
+      <header class="topbar no-print">
+        <div class="topbar-left">
+          <button type="button" class="btn-menu-toggle" onclick="toggleSidebar(true)" aria-label="Buka Menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div id="topbarTitle" class="page-title">Dashboard Overview</div>
+        </div>
+        <div class="topbar-right">
+          <div class="clock-pill" title="Waktu Lokal">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span class="live-clock">--:--:--</span>
+          </div>
+          <button type="button" class="btn-icon" onclick="toggleTheme()" title="Ganti Mode Gelap / Terang">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+
+        <!-- ==================== VIEW: DASHBOARD ANALITIK ==================== -->
+        <section id="view-dashboard" class="hidden">
+          <div class="hero-banner">
+            <div>
+              <div id="dashEyebrow" class="hero-eyebrow">📅 Memuat tanggal...</div>
+              <h1 id="dashWelcome" class="hero-title">Selamat Datang</h1>
+              <div id="dashHeroMeta" class="hero-meta"></div>
+            </div>
+            <div id="dashHeroActions" class="hero-actions"></div>
+          </div>
+
+          <div class="grid-4">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <div>
+                  <div class="kpi-label">Siswa Hadir Hari Ini</div>
+                  <div class="kpi-value"><span id="statHadirSiswa">0</span> <span style="font-size:15px; font-weight:600; color:var(--text-muted);">/ <span id="statTotalSiswa">0</span></span></div>
+                </div>
+                <div class="kpi-icon indigo">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </div>
+              </div>
+              <div class="progress-track"><div id="barPctSiswa" class="progress-fill" style="width:0%; background:var(--primary);"></div></div>
+              <div class="kpi-foot"><span>Tingkat kehadiran</span><strong id="txtPctSiswa">0%</strong></div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <div>
+                  <div class="kpi-label">Guru Hadir Hari Ini</div>
+                  <div class="kpi-value"><span id="statHadirGuru">0</span> <span style="font-size:15px; font-weight:600; color:var(--text-muted);">/ <span id="statTotalGuru">0</span></span></div>
+                </div>
+                <div class="kpi-icon emerald">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                </div>
+              </div>
+              <div class="progress-track"><div id="barPctGuru" class="progress-fill" style="width:0%; background:var(--success);"></div></div>
+              <div class="kpi-foot"><span>Kehadiran pendidik</span><strong id="txtPctGuru">0%</strong></div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <div>
+                  <div class="kpi-label">Terlambat Hari Ini</div>
+                  <div id="statTerlambat" class="kpi-value">0</div>
+                </div>
+                <div class="kpi-icon amber">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+              </div>
+              <div class="progress-track"><div id="barPctTelat" class="progress-fill" style="width:0%; background:var(--warning);"></div></div>
+              <div class="kpi-foot"><span>Siswa: <span id="statTelatSiswa">0</span></span><span>Guru: <span id="statTelatGuru">0</span></span></div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <div>
+                  <div class="kpi-label">Jadwal Kustom Aktif</div>
+                  <div id="statTotalJadwal" class="kpi-value">0</div>
+                </div>
+                <div class="kpi-icon sky">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                </div>
+              </div>
+              <div class="progress-track"><div id="barPctBelum" class="progress-fill" style="width:0%; background:var(--secondary);"></div></div>
+              <div class="kpi-foot"><span>Belum scan siswa: <strong id="statBelumSiswa">0</strong></span><strong id="txtPctBelum">0%</strong></div>
+            </div>
+          </div>
+
+          <div class="grid-main-side">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Grafik Kehadiran 7 Hari Terakhir</div>
+                  <div class="card-subtitle">Perbandingan jumlah siswa dan guru hadir per hari</div>
+                </div>
+                <div class="chart-legend">
+                  <span><span class="legend-dot" style="background:var(--primary);"></span>Siswa</span>
+                  <span><span class="legend-dot" style="background:var(--success);"></span>Guru</span>
+                </div>
+              </div>
+              <div id="dashBarChart" class="bar-chart"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Aktivitas Terbaru Hari Ini</div>
+                  <div class="card-subtitle">Log kehadiran real-time dari Supabase</div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="navigate('laporan-siswa')">Laporan</button>
+              </div>
+              <div id="dashFeedList" class="feed-list"></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Ringkasan Persentase Kehadiran</div>
+                  <div class="card-subtitle">Proporsi kehadiran gabungan siswa &amp; guru hari ini</div>
+                </div>
+              </div>
+              <div class="donut-wrap">
+                <div class="donut-box">
+                  <svg viewBox="0 0 140 140" width="148" height="148" style="transform:rotate(-90deg);">
+                    <circle cx="70" cy="70" r="56" fill="none" stroke="var(--border)" stroke-width="14"></circle>
+                    <circle id="donutArc" cx="70" cy="70" r="56" fill="none" stroke="var(--primary)" stroke-width="14" stroke-linecap="round" stroke-dasharray="351.86" stroke-dashoffset="351.86"></circle>
+                  </svg>
+                  <div class="donut-center">
+                    <div id="donutPctText" class="donut-pct">0%</div>
+                    <div class="donut-lbl">Total Hadir</div>
+                  </div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:10px; min-width:170px; font-size:13.5px;">
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--text-muted);">Hadir Tepat Waktu</span><strong id="donutTepat">0</strong></div>
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--text-muted);">Terlambat</span><strong id="donutTelat" style="color:var(--warning);">0</strong></div>
+                  <div style="display:flex; justify-content:space-between;"><span style="color:var(--text-muted);">Belum Absen</span><strong id="donutBelum">0</strong></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">🌐 Tautan Cepat Aplikasi Cloud</div>
+                  <div class="card-subtitle">Bagikan ke HP guru &amp; petugas piket</div>
+                </div>
+                <span class="badge badge-success">v2.0 Aktif</span>
+              </div>
+              <div class="lan-box">
+                <div id="qrAppLinkBox" style="background:#fff; padding:8px; border-radius:10px; border:1px solid var(--border);"></div>
+                <div style="flex:1; min-width:190px; font-size:13px;">
+                  <div style="font-weight:700; margin-bottom:4px;">URL Aplikasi Saat Ini:</div>
+                  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+                    <code id="txtAppLink" style="word-break:break-all;">-</code>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="copyAppLink(this)">Salin</button>
+                  </div>
+                  <div style="font-size:12px; color:var(--text-muted);">
+                    Hosting via GitHub Pages otomatis menggunakan HTTPS sehingga kamera dan GPS bekerja penuh di Android &amp; iOS.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW: SCAN BARCODE SISWA ==================== -->
+        <section id="view-siswa" class="hidden">
+          <div class="grid-main-side">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">📷 Kiosk Pemindai Kartu Siswa</div>
+                  <div class="card-subtitle">Otomatis mengikuti jadwal harian kelas + kirim notifikasi WA Fonnte ke orang tua</div>
+                </div>
+                <span class="badge badge-success">Jadwal Harian + WA</span>
+              </div>
+
+              <div class="mode-switch">
+                <button type="button" class="mode-btn active-masuk" id="btnSiswaMasuk" onclick="setModeSiswa('masuk')">🟢 Mode Masuk</button>
+                <button type="button" class="mode-btn" id="btnSiswaPulang" onclick="setModeSiswa('pulang')">🔵 Mode Pulang</button>
+              </div>
+
+              <div id="reader" style="width:100%; border-radius:12px; overflow:hidden; margin-bottom:14px; border:1px solid var(--border);"></div>
+
+              <form id="formScanManual" style="display:flex; gap:8px; margin-bottom:12px;">
+                <input type="text" id="inputBarcodeSiswa" class="form-control" style="font-size:15px; padding:12px 14px;" placeholder="Scan USB Scanner atau ketik NISN / Token lalu Enter..." autocomplete="off">
+                <button type="submit" class="btn btn-primary">Kirim</button>
+              </form>
+
+              <label style="font-size:13px; display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--text-muted); font-weight:600;">
+                <input type="checkbox" id="chkSuaraSiswa" checked> 🔊 Suara Panggil Nama Siswa
+              </label>
+
+              <div id="notifSiswa" class="hidden"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Log Scan Hari Ini</div>
+                  <div class="card-subtitle">Terakhir dipindai muncul di paling atas</div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="navigate('laporan-siswa')">Laporan Siswa</button>
+              </div>
+
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+                <span class="badge badge-success">Masuk: <span id="pillSiswaMasuk">0</span></span>
+                <span class="badge badge-warning">Terlambat: <span id="pillSiswaTelat">0</span></span>
+                <span class="badge badge-info">Pulang: <span id="pillSiswaPulang">0</span></span>
+              </div>
+
+              <div class="table-responsive" style="max-height:460px; overflow-y:auto;">
+                <table>
+                  <thead><tr><th>Siswa</th><th>Jadwal</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr></thead>
+                  <tbody id="tbodyScanHariIni">
+                    <tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:24px;">Memuat data...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW: ABSEN GPS & SELFIE GURU ==================== -->
+        <section id="view-guru" class="hidden">
+          <div class="grid-main-side">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">📍 Verifikasi GPS &amp; Swafoto Guru</div>
+                  <div class="card-subtitle">Validasi radius Haversine + jadwal harian guru otomatis di server PostgreSQL</div>
+                </div>
+                <span class="badge badge-info">Radius <span id="badgeGuruRadius">100</span>m</span>
+              </div>
+
+              <div class="mode-switch">
+                <button type="button" class="mode-btn active-masuk" id="btnGuruMasuk" onclick="setModeGuru('masuk')">🟢 Absen Masuk</button>
+                <button type="button" class="mode-btn" id="btnGuruPulang" onclick="setModeGuru('pulang')">🔵 Absen Pulang</button>
+              </div>
+
+              <div class="form-group">
+                <label for="selectGuruAbsen">Nama Guru</label>
+                <select id="selectGuruAbsen" class="form-control" onchange="onSelectGuruAbsenChange()"></select>
+              </div>
+
+              <div id="boxJadwalGuruAktif" class="alert alert-info hidden" style="margin-top:0;"></div>
+
+              <div id="boxGpsGuru" class="alert alert-info" style="margin-top:0;">
+                Mencari titik lokasi GPS perangkat... Pastikan izin lokasi aktif.
+              </div>
+
+              <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="chkDinasLuar" style="width:18px; height:18px;">
+                <label for="chkDinasLuar" style="margin:0; cursor:pointer;">Sedang Dinas Luar (di luar radius sekolah)</label>
+              </div>
+
+              <div class="form-group hidden" id="wrapKetDinas">
+                <label for="inputKetDinas">Keterangan Tugas / Lokasi Dinas Luar</label>
+                <input type="text" id="inputKetDinas" class="form-control" placeholder="Contoh: Rapat Dinas Pendidikan">
+              </div>
+
+              <div id="wrapLiveCamGuru" class="cam-frame">
+                <video id="videoGuru" autoplay playsinline muted style="transform:scaleX(-1);"></video>
+                <div class="cam-overlay-badge"><span class="dot-live"></span> Kamera Selfie Aktif</div>
+              </div>
+
+              <div id="wrapFallbackCamGuru" class="hidden" style="margin-bottom:14px;">
+                <label style="display:block; font-size:13px; font-weight:600; margin-bottom:6px;">Ambil Foto Selfie (Kamera HP Langsung)</label>
+                <input type="file" id="inputFotoGuruHp" accept="image/*" capture="user" class="form-control">
+                <img id="previewFallbackGuru" alt="Pratinjau Selfie" class="hidden" style="width:100%; max-height:320px; object-fit:cover; border-radius:12px; margin-top:10px; border:1px solid var(--border);">
+              </div>
+
+              <canvas id="kanvasGuru" class="hidden"></canvas>
+
+              <button type="button" id="btnKirimAbsenGuru" class="btn btn-supa btn-block" style="padding:12px; font-size:15px;" disabled>
+                📸 Ambil Selfie &amp; Kirim Absen
+              </button>
+
+              <div id="notifGuru" class="hidden"></div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:18px;">
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-header"><div class="card-title">ℹ️ Ketentuan Absensi Guru</div></div>
+                <div id="infoAturanGuru" style="font-size:13px; color:var(--text-muted); display:flex; flex-direction:column; gap:8px;"></div>
+              </div>
+
+              <div class="card" style="margin-bottom:0;">
+                <div class="card-header">
+                  <div class="card-title">Guru Hadir Hari Ini (<span id="countFeedGuru">0</span>)</div>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="navigate('laporan-guru')">Laporan</button>
+                </div>
+                <div id="feedGuruHariIni" class="feed-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW: LAPORAN ABSENSI GURU (TERPISAH) ==================== -->
+        <section id="view-laporan-guru" class="hidden">
+          <div class="card no-print">
+            <div class="card-header">
+              <div>
+                <div class="card-title">👨‍🏫 Laporan &amp; Cetak Absensi Guru</div>
+                <div class="card-subtitle">Cetak dokumen resmi berkop surat khusus Guru atau ekspor ke Excel/CSV</div>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+              <div>
+                <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Dari Tanggal</label>
+                <input type="date" id="lapGuruDari" class="form-control">
+              </div>
+              <div>
+                <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Sampai Tanggal</label>
+                <input type="date" id="lapGuruSampai" class="form-control">
+              </div>
+              <div id="wrapFilterNamaGuru">
+                <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Filter Nama Guru</label>
+                <select id="lapGuruFilterId" class="form-control"><option value="">Semua Guru</option></select>
+              </div>
+              <button type="button" class="btn btn-primary" onclick="loadLaporanGuru()">Terapkan Filter</button>
+              <button type="button" class="btn btn-supa" onclick="exportLaporanCSV('guru')">⬇️ Ekspor CSV Guru</button>
+              <button type="button" class="btn btn-outline" onclick="cetakLaporan('guru')">🖨️ Cetak / PDF Guru</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="print-letterhead">
+              <img id="kopLogoGuru" class="print-letterhead-logo hidden" src="" alt="Logo">
+              <div class="print-letterhead-text">
+                <div id="kopSchoolGuru" class="print-letterhead-school">NAMA SEKOLAH</div>
+                <div id="kopAddrGuru" class="print-letterhead-addr">Alamat Sekolah</div>
+                <div class="print-letterhead-doc">LAPORAN KEHADIRAN GURU &amp; TENAGA KEPENDIDIKAN</div>
+                <div id="kopPeriodGuru" class="print-letterhead-period">Periode: -</div>
+              </div>
+            </div>
+
+            <div class="card-header no-print">
+              <div>
+                <div class="card-title">Data Kehadiran Guru <span id="countLapGuru" class="badge badge-info">0</span></div>
+                <div class="card-subtitle">Klik foto selfie untuk memperbesar • Tautan peta membuka lokasi GPS</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <span class="badge badge-success">Hadir: <span id="sumLapGuruHadir">0</span></span>
+                <span class="badge badge-warning">Terlambat: <span id="sumLapGuruTelat">0</span></span>
+                <span class="badge badge-info">Dinas Luar: <span id="sumLapGuruDinas">0</span></span>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>Guru &amp; NIP</th>
+                    <th>Jadwal</th>
+                    <th>Masuk</th>
+                    <th>Pulang</th>
+                    <th>Jarak &amp; Peta</th>
+                    <th>Status</th>
+                    <th class="no-print">Foto Selfie</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyLapGuru"></tbody>
+              </table>
+            </div>
+
+            <div class="print-sign-grid">
+              <div></div>
+              <div class="print-sign-box">
+                <div id="ttdKotaTglGuru">Kota, Tanggal</div>
+                <div>Mengetahui,<br><strong>Kepala Sekolah</strong></div>
+                <div class="print-sign-space"></div>
+                <div><strong id="ttdNamaKepsekGuru" style="text-decoration:underline;">Kepala Sekolah</strong></div>
+                <div id="ttdNipKepsekGuru">NIP. -</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW: LAPORAN ABSENSI SISWA (TERPISAH) ==================== -->
+        <section id="view-laporan-siswa" class="hidden">
+          <div class="card no-print">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🎓 Laporan &amp; Cetak Absensi Siswa</div>
+                <div class="card-subtitle">Filter per kelas dan rentang tanggal untuk mencetak dokumen laporan siswa secara terpisah</div>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+              <div>
+                <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Dari Tanggal</label>
+                <input type="date" id="lapSiswaDari" class="form-control">
+              </div>
+              <div>
+                <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Sampai Tanggal</label>
+                <input type="date" id="lapSiswaSampai" class="form-control">
+              </div>
+              <div>
+                <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Filter Kelas</label>
+                <select id="lapSiswaKelas" class="form-control"><option value="">Semua Kelas</option></select>
+              </div>
+              <button type="button" class="btn btn-primary" onclick="loadLaporanSiswa()">Terapkan Filter</button>
+              <button type="button" class="btn btn-supa" onclick="exportLaporanCSV('siswa')">⬇️ Ekspor CSV Siswa</button>
+              <button type="button" class="btn btn-outline" onclick="cetakLaporan('siswa')">🖨️ Cetak / PDF Siswa</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="print-letterhead">
+              <img id="kopLogoSiswa" class="print-letterhead-logo hidden" src="" alt="Logo">
+              <div class="print-letterhead-text">
+                <div id="kopSchoolSiswa" class="print-letterhead-school">NAMA SEKOLAH</div>
+                <div id="kopAddrSiswa" class="print-letterhead-addr">Alamat Sekolah</div>
+                <div class="print-letterhead-doc">LAPORAN KEHADIRAN PESERTA DIDIK</div>
+                <div id="kopPeriodSiswa" class="print-letterhead-period">Periode: -</div>
+              </div>
+            </div>
+
+            <div class="card-header no-print">
+              <div>
+                <div class="card-title">Data Kehadiran Siswa <span id="countLapSiswa" class="badge badge-info">0</span></div>
+                <div class="card-subtitle">Rekap presensi barcode/QR peserta didik</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <span class="badge badge-success">Hadir: <span id="sumLapSiswaHadir">0</span></span>
+                <span class="badge badge-warning">Terlambat: <span id="sumLapSiswaTelat">0</span></span>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tanggal</th>
+                    <th>NISN</th>
+                    <th>Nama Siswa</th>
+                    <th>Kelas</th>
+                    <th>Jadwal</th>
+                    <th>Masuk</th>
+                    <th>Pulang</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyLapSiswa"></tbody>
+              </table>
+            </div>
+
+            <div class="print-sign-grid">
+              <div class="print-sign-box">
+                <div>&nbsp;</div>
+                <div>Mengetahui,<br><strong>Kepala Sekolah</strong></div>
+                <div class="print-sign-space"></div>
+                <div><strong id="ttdNamaKepsekSiswa" style="text-decoration:underline;">Kepala Sekolah</strong></div>
+                <div id="ttdNipKepsekSiswa">NIP. -</div>
+              </div>
+              <div class="print-sign-box">
+                <div id="ttdKotaTglSiswa">Kota, Tanggal</div>
+                <div><strong id="ttdLabelWali">Wali Kelas / Petugas Piket</strong></div>
+                <div class="print-sign-space"></div>
+                <div><strong id="ttdNamaWali" style="text-decoration:underline;">( ________________________ )</strong></div>
+                <div id="ttdNipWali">NIP. -</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW: KELOLA JADWAL KUSTOM (PER HARI + MODAL) ==================== -->
+        <section id="view-jadwal" class="hidden">
+          <!-- 1. Daftar Master Jadwal (Full-Width, Tambah & Edit via Modal) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">🗓️ Daftar Master Jadwal Kustom (<span id="countMasterJadwal">0</span>)</div>
+                <div class="card-subtitle">Setiap jadwal mendukung jam masuk &amp; pulang berbeda untuk setiap hari (Senin s.d. Minggu)</div>
+              </div>
+              <button type="button" class="btn btn-supa" onclick="openModalJadwal()">➕ Buat Jadwal Baru</button>
+            </div>
+            <div class="table-responsive">
+              <table>
+                <thead><tr><th>Nama Jadwal</th><th>Rincian Jam per Hari</th><th>Toleransi</th><th>Aksi</th></tr></thead>
+                <tbody id="tbodyMasterJadwal"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 2. Jadwal Siswa per Kelas & Jadwal Guru (Massal + Pengecualian) -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">🎓 Jadwal Siswa per Kelas</div>
+                  <div class="card-subtitle">Pilih jadwal &amp; nama wali kelas untuk setiap rombel/kelas</div>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table>
+                  <thead><tr><th>Kelas</th><th>Pilih Jadwal</th><th>Wali Kelas (Laporan)</th><th>Aksi</th></tr></thead>
+                  <tbody id="tbodyKelasJadwal"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">👩‍🏫 Jadwal Guru (Massal &amp; Pengecualian)</div>
+                  <div class="card-subtitle">Terapkan 1 jadwal untuk semua guru sekaligus, atau atur pengecualian guru tertentu</div>
+                </div>
+              </div>
+
+              <div style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:16px;">
+                <div style="font-size:13px; font-weight:700; margin-bottom:8px;">Terapkan Jadwal Default Semua Guru:</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                  <select id="selectDefaultJadwalGuru" class="form-control" style="flex:1; min-width:180px;"></select>
+                  <button type="button" class="btn btn-primary" onclick="terapkanJadwalSemuaGuru()">Terapkan</button>
+                </div>
+                <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-muted); cursor:pointer;">
+                  <input type="checkbox" id="chkResetPengecualianGuru">
+                  <span>Reset semua pengecualian guru (paksa seluruh guru ikut jadwal default ini)</span>
+                </label>
+              </div>
+
+              <div class="table-responsive" style="max-height:360px; overflow-y:auto;">
+                <table>
+                  <thead><tr><th>Nama Guru</th><th>Jadwal Diikuti</th><th>Simpan</th></tr></thead>
+                  <tbody id="tbodyGuruJadwal"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW: PANEL ADMIN (BIG ICON TILES + MODALS) ==================== -->
+        <section id="view-admin" class="hidden">
+
+          <!-- 4 TOMBOL TAB BESAR DENGAN IKON BESAR -->
+          <div class="admin-tile-tabs">
+            <button type="button" class="admin-tile-btn active" data-tile="pengaturan" onclick="bukaAdminTab('pengaturan', this)">
+              <div class="admin-tile-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/><path d="M9 10h.01"/><path d="M15 10h.01"/>
+                </svg>
+              </div>
+              <div class="admin-tile-title">Sekolah &amp; Kop</div>
+              <div class="admin-tile-sub">Identitas, GPS &amp; Logo</div>
+            </button>
+
+            <button type="button" class="admin-tile-btn" data-tile="wa" onclick="bukaAdminTab('wa', this)">
+              <div class="admin-tile-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                </svg>
+              </div>
+              <div class="admin-tile-title">WA Fonnte</div>
+              <div id="tileWaSub" class="admin-tile-sub">Status: Nonaktif</div>
+            </button>
+
+            <button type="button" class="admin-tile-btn" data-tile="siswa" onclick="bukaAdminTab('siswa', this)">
+              <div class="admin-tile-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>
+                </svg>
+              </div>
+              <div class="admin-tile-title">Data Siswa</div>
+              <div class="admin-tile-sub"><span id="tabCountSiswa">0</span> Siswa Terdaftar</div>
+            </button>
+
+            <button type="button" class="admin-tile-btn" data-tile="guru" onclick="bukaAdminTab('guru', this)">
+              <div class="admin-tile-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+              </div>
+              <div class="admin-tile-title">Data Guru</div>
+              <div class="admin-tile-sub"><span id="tabCountGuru">0</span> Guru Terdaftar</div>
+            </button>
+          </div>
+
+          <!-- Tab 1: Pengaturan Sekolah, Kop Surat & Logo -->
+          <div id="admin-tab-pengaturan" class="admin-pane">
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-header"><div class="card-title">Identitas Sekolah, Geofencing &amp; Kop Laporan</div></div>
+                <form id="formSetting">
+                  <div class="form-group"><label>Nama Sekolah</label><input type="text" id="setNama" class="form-control" required></div>
+                  <div class="grid-2" style="margin-bottom:0;">
+                    <div class="form-group"><label>Alamat Sekolah</label><input type="text" id="setAlamat" class="form-control"></div>
+                    <div class="form-group"><label>Tahun Ajaran (Kartu &amp; Kop)</label><input type="text" id="setTahunAjaran" class="form-control" placeholder="2026/2027"></div>
+                  </div>
+                  <div class="grid-2" style="margin-bottom:0;">
+                    <div class="form-group"><label>Latitude Sekolah</label><input type="text" id="setLat" class="form-control" required></div>
+                    <div class="form-group"><label>Longitude Sekolah</label><input type="text" id="setLng" class="form-control" required></div>
+                  </div>
+                  <div class="form-group">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="ambilGpsSekolah()">📍 Ambil Koordinat Lokasi Sekarang</button>
+                  </div>
+                  <div class="grid-2" style="margin-bottom:0;">
+                    <div class="form-group"><label>Radius GPS (Meter)</label><input type="number" id="setRadius" class="form-control" min="10" required></div>
+                    <div class="form-group">
+                      <label>Zona Waktu</label>
+                      <select id="setZona" class="form-control">
+                        <option value="Asia/Jakarta">WIB (Asia/Jakarta)</option>
+                        <option value="Asia/Makassar">WITA (Asia/Makassar)</option>
+                        <option value="Asia/Jayapura">WIT (Asia/Jayapura)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="grid-2" style="margin-bottom:0;">
+                    <div class="form-group"><label>Nama Kepala Sekolah (TTD Laporan)</label><input type="text" id="setKepsek" class="form-control" placeholder="Nama lengkap &amp; gelar"></div>
+                    <div class="form-group"><label>NIP Kepala Sekolah</label><input type="text" id="setNipKepsek" class="form-control" placeholder="19xxxxxxxx"></div>
+                  </div>
+                  <div class="form-group">
+                    <label>Kota / Kabupaten (Untuk Tanggal TTD Laporan)</label>
+                    <input type="text" id="setKotaTtd" class="form-control" placeholder="Contoh: Nipah Panjang">
+                  </div>
+                  <button type="submit" class="btn btn-supa">💾 Simpan Pengaturan Sekolah</button>
+                </form>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:18px;">
+                <div class="card" style="margin-bottom:0;">
+                  <div class="card-header"><div class="card-title">🏫 Logo Sekolah (Kartu Pelajar &amp; Kop Surat)</div></div>
+                  <div style="display:flex; align-items:center; gap:14px; margin-bottom:12px;">
+                    <img id="previewLogoSekolah" src="" alt="Logo Sekolah" class="hidden" style="width:64px; height:64px; object-fit:contain; border-radius:10px; border:1px solid var(--border); padding:4px; background:#fff;">
+                    <div style="flex:1;">
+                      <input type="file" id="inputLogoSekolah" accept="image/*" class="form-control">
+                      <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Format PNG/JPG, otomatis dikompres &amp; disimpan ke Supabase.</div>
+                    </div>
+                  </div>
+                  <button type="button" id="btnUploadLogo" class="btn btn-primary btn-sm" onclick="uploadLogoSekolah()">⬆️ Unggah &amp; Pasang Logo</button>
+                </div>
+
+                <div class="card" style="margin-bottom:0;">
+                  <div class="card-header"><div class="card-title">🔐 Ubah Password Admin</div></div>
+                  <form id="formGantiPass">
+                    <div class="form-group">
+                      <label>Password Baru</label>
+                      <input type="password" id="inputPassBaru" class="form-control" minlength="6" placeholder="Minimal 6 karakter" required>
+                    </div>
+                    <button type="submit" class="btn btn-warning">Perbarui Password</button>
+                  </form>
+                </div>
+
+                <div class="card" style="margin-bottom:0;">
+                  <div class="card-header"><div class="card-title">⚡ Koneksi Cloud Supabase</div></div>
+                  <button type="button" class="btn btn-outline" onclick="bukaModalSetup()">Ubah Konfigurasi Supabase</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: WA Fonnte Ortu -->
+          <div id="admin-tab-wa" class="admin-pane hidden">
+            <div class="grid-main-side">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">💬 Integrasi Fonnte — Laporan WA Real-Time Orang Tua</div>
+                    <div class="card-subtitle">API Token dikunci RLS di server PostgreSQL &amp; dikirim asinkron via pg_net</div>
+                  </div>
+                  <span id="badgeWaStatus" class="badge badge-warning">Nonaktif</span>
+                </div>
+
+                <form id="formWaSetting">
+                  <div class="form-group" style="background:var(--bg-subtle); padding:12px 14px; border-radius:10px; border:1px solid var(--border);">
+                    <label style="display:flex; align-items:center; gap:10px; cursor:pointer; margin:0;">
+                      <input type="checkbox" id="waEnabled" style="width:18px; height:18px;">
+                      <span><strong>Aktifkan Kirim Notifikasi WA Real-Time ke Orang Tua saat Scan Siswa</strong></span>
+                    </label>
+                  </div>
+
+                  <div class="grid-2" style="margin-bottom:0;">
+                    <div class="form-group">
+                      <label for="waProvider">Penyedia WA Gateway</label>
+                      <select id="waProvider" class="form-control" onchange="onWaProviderChange()">
+                        <option value="fonnte">Fonnte (Utama / Direkomendasikan)</option>
+                        <option value="wablas">Wablas</option>
+                        <option value="starsender">Starsender</option>
+                        <option value="custom">Custom Webhook / API JSON</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="waSendRule">Aturan Pengiriman</label>
+                      <select id="waSendRule" class="form-control">
+                        <option value="semua">Semua Scan (Masuk &amp; Pulang)</option>
+                        <option value="masuk_saja">Hanya Saat Absen Masuk</option>
+                        <option value="terlambat_saja">Khusus Siswa Terlambat</option>
+                        <option value="pulang_saja">Hanya Saat Absen Pulang</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="waApiUrl">Endpoint URL Fonnte / Gateway</label>
+                    <input type="url" id="waApiUrl" class="form-control" value="https://api.fonnte.com/send" required>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="waApiToken">Token Device Fonnte <span id="waTokenHint" style="font-weight:400; color:var(--text-muted);"></span></label>
+                    <div class="input-icon-wrap">
+                      <span class="input-leading">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                      </span>
+                      <input type="password" id="waApiToken" class="form-control" style="padding-right:42px;" placeholder="Tempel Token Device dari fonnte.com (kosongkan jika tidak diubah)">
+                      <button type="button" class="toggle-pass" onclick="toggleWaTokenVisibility()" aria-label="Tampilkan token">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="waTplMasuk">Templat Pesan Absen Masuk</label>
+                    <textarea id="waTplMasuk" class="form-control" rows="5" style="font-family:inherit; resize:vertical;"></textarea>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="waTplPulang">Templat Pesan Absen Pulang</label>
+                    <textarea id="waTplPulang" class="form-control" rows="4" style="font-family:inherit; resize:vertical;"></textarea>
+                    <div style="font-size:11.5px; color:var(--text-muted); margin-top:5px;">
+                      Variabel otomatis: <code>{sekolah}</code> <code>{nama}</code> <code>{nisn}</code> <code>{kelas}</code> <code>{jadwal}</code> <code>{tanggal}</code> <code>{jam}</code> <code>{status}</code>
+                    </div>
+                  </div>
+
+                  <button type="submit" id="btnSaveWa" class="btn btn-supa">💾 Simpan Pengaturan WA Fonnte</button>
+                </form>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:18px;">
+                <div class="card" style="margin-bottom:0;">
+                  <div class="card-header">
+                    <div>
+                      <div class="card-title">🧪 Uji Kirim WA Fonnte</div>
+                      <div class="card-subtitle">Simpan token terlebih dahulu lalu uji kirim ke HP Anda</div>
+                    </div>
+                  </div>
+                  <form id="formTestWa">
+                    <div class="form-group"><label for="waTestPhone">Nomor WA Tujuan</label><input type="text" id="waTestPhone" class="form-control" placeholder="081234567890" required></div>
+                    <div class="form-group"><label for="waTestMsg">Isi Pesan (Opsional)</label><input type="text" id="waTestMsg" class="form-control" placeholder="Kosongkan untuk pesan standar"></div>
+                    <button type="submit" id="btnTestWa" class="btn btn-primary btn-block">📲 Kirim Pesan Uji Coba</button>
+                  </form>
+                </div>
+
+                <div class="card" style="margin-bottom:0;">
+                  <div class="card-header"><div class="card-title">📖 Cara Menghubungkan Fonnte</div></div>
+                  <div style="font-size:12.5px; color:var(--text-muted); display:flex; flex-direction:column; gap:6px;">
+                    <div>1. Login ke <strong>fonnte.com</strong> → menu <em>Device</em> → tautkan nomor WA khusus sekolah.</div>
+                    <div>2. Salin <strong>Token Device</strong> lalu tempel pada kolom Token di samping.</div>
+                    <div>3. Klik <strong>Simpan Pengaturan WA Fonnte</strong> lalu tes kirim.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">📜 Log Pengiriman WA Fonnte (30 Terakhir)</div>
+                  <div class="card-subtitle">Status antrean dan respon HTTP langsung dari server gateway</div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="loadWaLogs(true)">🔄 Muat Ulang Log</button>
+              </div>
+              <div class="table-responsive">
+                <table>
+                  <thead><tr><th>Waktu</th><th>Siswa</th><th>No. WA Ortu</th><th>Mode</th><th>Gateway</th><th>Status &amp; Respon</th></tr></thead>
+                  <tbody id="tbodyWaLogs"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Data Siswa (Bersih Full-Width, Tambah/Edit/CSV via Modal) -->
+          <div id="admin-tab-siswa" class="admin-pane hidden">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">🎓 Daftar Siswa (<span id="countAdminSiswa">0</span>)</div>
+                  <div class="card-subtitle">Klik tombol Tambah Siswa atau Impor CSV untuk menambah data lewat modal</div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-supa" onclick="openModalSiswa()">➕ Tambah Siswa</button>
+                  <button type="button" class="btn btn-outline" onclick="openModal('modalImportCsv')">📥 Impor CSV</button>
+                  <button type="button" class="btn btn-outline" onclick="navigate('jadwal')">🗓️ Jadwal Kelas</button>
+                  <button type="button" class="btn btn-primary" onclick="navigate('kartu')">🪪 Kartu Pelajar</button>
+                </div>
+              </div>
+              <input type="file" id="hiddenUploadFotoSiswa" accept="image/*" class="hidden">
+              <div class="table-responsive">
+                <table>
+                  <thead><tr><th>Foto</th><th>NISN &amp; Nama</th><th>Kelas &amp; Jadwal</th><th>No. WA Ortu</th><th>Token</th><th>Aksi</th></tr></thead>
+                  <tbody id="tbodyAdminSiswa"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: Data Guru (Bersih Full-Width, Tambah/Edit via Modal) -->
+          <div id="admin-tab-guru" class="admin-pane hidden">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">👩‍🏫 Daftar Guru (<span id="countAdminGuru">0</span>)</div>
+                  <div class="card-subtitle">Tambah atau edit data guru serta pengecualian jadwal melalui modal</div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-supa" onclick="openModalGuru()">➕ Tambah Guru</button>
+                  <button type="button" class="btn btn-outline" onclick="navigate('jadwal')">🗓️ Atur Jadwal Massal</button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table>
+                  <thead><tr><th>NIP / Username</th><th>Nama Guru</th><th>Jabatan</th><th>Jadwal Diikuti</th><th>Aksi</th></tr></thead>
+                  <tbody id="tbodyAdminGuru"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW: CETAK KARTU PELAJAR LANDSCAPE MODERN ==================== -->
+        <section id="view-kartu" class="hidden">
+          <div class="card no-print" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+              <select id="kartuFilterKelas" class="form-control" style="width:auto;" onchange="renderKartuSiswa()">
+                <option value="">Semua Kelas</option>
+              </select>
+              <select id="kartuTema" class="form-control" style="width:auto;" onchange="renderKartuSiswa()">
+                <option value="indigo">Tema: Indigo Modern</option>
+                <option value="blue">Tema: Biru Sekolah</option>
+                <option value="emerald">Tema: Hijau Emerald</option>
+                <option value="maroon">Tema: Merah Marun</option>
+              </select>
+              <select id="kartuBarcodeFooter" class="form-control" style="width:auto;" onchange="renderKartuSiswa()">
+                <option value="ya">QR Code + Barcode 1D</option>
+                <option value="tidak">QR Code Saja (Bersih)</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="window.print()">🖨️ Cetak Kartu Landscape (A4)</button>
+          </div>
+          <div id="gridKartuSiswa" class="idcard-grid"></div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 1: BUAT / EDIT JADWAL KUSTOM (PER HARI) ==================== -->
+  <div id="modalJadwal" class="modal-backdrop no-print" onclick="if(event.target.id==='modalJadwal') closeModal('modalJadwal')">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-head">
+        <div id="titleModalJadwal" class="modal-head-title">➕ Buat Jadwal Kustom Baru</div>
+        <button type="button" class="modal-close-btn" onclick="closeModal('modalJadwal')" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="formMasterJadwal" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+        <div class="modal-body">
+          <input type="hidden" id="jadEditId" value="">
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="form-group">
+              <label for="jadNama">Nama Jadwal</label>
+              <input type="text" id="jadNama" class="form-control" placeholder="Contoh: Reguler Pagi / Shift Siang / Ramadhan" required>
+            </div>
+            <div class="form-group">
+              <label for="jadToleransi">Toleransi Keterlambatan (Menit)</label>
+              <input type="number" id="jadToleransi" class="form-control" value="5" min="0" max="120" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="jadKet">Keterangan (Opsional)</label>
+            <input type="text" id="jadKet" class="form-control" placeholder="Contoh: Jam pulang Jumat lebih awal, Sabtu ekskul">
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0 8px;">
+            <strong style="font-size:13.5px;">Pengaturan Jam Masuk &amp; Pulang Per Hari:</strong>
+            <button type="button" class="btn btn-outline btn-sm" onclick="samakanJamSenin()">⚡ Samakan Jam Senin ke Semua Hari Aktif</button>
+          </div>
+
+          <div class="table-responsive">
+            <table class="day-sched-table">
+              <thead>
+                <tr>
+                  <th style="width:120px;">Hari</th>
+                  <th style="width:110px;">Status</th>
+                  <th>Jam Masuk</th>
+                  <th>Jam Pulang</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyModalJadwalHari"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" onclick="closeModal('modalJadwal')">Batal</button>
+          <button type="submit" id="btnSimpanJadwal" class="btn btn-supa">💾 Simpan Jadwal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: TAMBAH / EDIT SISWA ==================== -->
+  <div id="modalSiswa" class="modal-backdrop no-print" onclick="if(event.target.id==='modalSiswa') closeModal('modalSiswa')">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <div id="titleModalSiswa" class="modal-head-title">➕ Tambah Siswa Baru</div>
+        <button type="button" class="modal-close-btn" onclick="closeModal('modalSiswa')" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="formModalSiswa" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+        <div class="modal-body">
+          <input type="hidden" id="siswaEditId" value="">
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="form-group"><label for="inSiswaNisn">NISN</label><input type="text" id="inSiswaNisn" class="form-control" required></div>
+            <div class="form-group"><label for="inSiswaKelas">Kelas</label><input type="text" id="inSiswaKelas" class="form-control" placeholder="Contoh: VII-A" required></div>
+          </div>
+          <div class="form-group"><label for="inSiswaNama">Nama Lengkap Siswa</label><input type="text" id="inSiswaNama" class="form-control" required></div>
+          <div class="form-group"><label for="inSiswaHp">No. WA Orang Tua (Fonnte)</label><input type="text" id="inSiswaHp" class="form-control" placeholder="Contoh: 081234567890"></div>
+          <div class="form-group">
+            <label for="inSiswaFoto">Foto Siswa 3x4 (Opsional — untuk Kartu Pelajar)</label>
+            <input type="file" id="inSiswaFoto" accept="image/*" class="form-control">
+            <div style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Kosongkan saat edit jika tidak ingin mengganti foto yang sudah ada.</div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" onclick="closeModal('modalSiswa')">Batal</button>
+          <button type="submit" id="btnSimpanSiswa" class="btn btn-supa">💾 Simpan Siswa</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: IMPOR CSV SISWA ==================== -->
+  <div id="modalImportCsv" class="modal-backdrop no-print" onclick="if(event.target.id==='modalImportCsv') closeModal('modalImportCsv')">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <div class="modal-head-title">📥 Impor Massal Data Siswa (CSV)</div>
+        <button type="button" class="modal-close-btn" onclick="closeModal('modalImportCsv')" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:13.5px; color:var(--text-muted); margin-bottom:14px;">
+          Format kolom CSV: <code>NISN,Nama,Kelas,NoHP</code>. Token QR/Barcode unik akan dibuat otomatis untuk setiap siswa baru.
+        </p>
+        <div class="form-group">
+          <label for="fileCsvSiswa">Pilih File CSV</label>
+          <input type="file" id="fileCsvSiswa" accept=".csv" class="form-control">
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modalImportCsv')">Batal</button>
+        <button type="button" id="btnImportCsv" class="btn btn-supa" onclick="importCsvSiswa()">⬆️ Unggah &amp; Impor</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: TAMBAH / EDIT GURU ==================== -->
+  <div id="modalGuru" class="modal-backdrop no-print" onclick="if(event.target.id==='modalGuru') closeModal('modalGuru')">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <div id="titleModalGuru" class="modal-head-title">➕ Tambah Guru Baru</div>
+        <button type="button" class="modal-close-btn" onclick="closeModal('modalGuru')" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="formModalGuru" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+        <div class="modal-body">
+          <input type="hidden" id="guruEditId" value="">
+          <div class="form-group">
+            <label for="inGuruNip">NIP / Username Login</label>
+            <input type="text" id="inGuruNip" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label for="inGuruNama">Nama Lengkap Guru</label>
+            <input type="text" id="inGuruNama" class="form-control" required>
+          </div>
+          <div class="grid-2" style="margin-bottom:0;">
+            <div class="form-group">
+              <label for="inGuruJabatan">Jabatan / Mapel</label>
+              <input type="text" id="inGuruJabatan" class="form-control" placeholder="Guru Mapel" required>
+            </div>
+            <div class="form-group">
+              <label for="inGuruJadwal">Jadwal Guru</label>
+              <select id="inGuruJadwal" class="form-control"><option value="">Ikut Jadwal Default Guru</option></select>
+            </div>
+          </div>
+          <div id="wrapInGuruPass" class="form-group">
+            <label for="inGuruPass">Password Login Awal</label>
+            <input type="text" id="inGuruPass" class="form-control" value="guru123">
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" onclick="closeModal('modalGuru')">Batal</button>
+          <button type="submit" id="btnSimpanGuru" class="btn btn-supa">💾 Simpan Guru</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL LIGHTBOX FOTO SELFIE / SISWA ==================== -->
+  <div id="globalFotoModal" class="modal-backdrop no-print" onclick="if(event.target.id==='globalFotoModal') closeFotoModal()">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <strong id="globalFotoTitle">Pratinjau Foto</strong>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeFotoModal()">Tutup</button>
+      </div>
+      <img id="globalFotoImg" src="" alt="Foto" style="width:100%; max-height:70vh; object-fit:contain; border-radius:10px; background:#020617;">
+    </div>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
